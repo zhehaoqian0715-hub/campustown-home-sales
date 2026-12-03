@@ -102,8 +102,29 @@ function updateQuestion(index, answer, chart) {
   const wasOpen = panel.querySelector('details')?.open;
   panel.innerHTML = answer;
   if (wasOpen && panel.querySelector('details')) panel.querySelector('details').open = true;
-  const previous = el(`chart-${index}`);
-  previous.innerHTML = chart;
+  const target = el(`chart-${index}`);
+  const animateBars = (index === 7 || index === 8)
+    && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const widths = new Map();
+  if (animateBars) {
+    for (const row of target.querySelectorAll('.bars li')) {
+      const bar = row.querySelector('.chart-bar');
+      widths.set(row.querySelector('.bar-name').textContent,bar.getBoundingClientRect().width);
+    }
+  }
+  target.innerHTML = chart;
+  if (widths.size) {
+    for (const row of target.querySelectorAll('.bars li')) {
+      const bar = row.querySelector('.chart-bar');
+      const start = widths.get(row.querySelector('.bar-name').textContent);
+      const end = bar.getBoundingClientRect().width;
+      if (start == null || Math.abs(start-end)<1) continue;
+      const cap = bar.parentElement.getBoundingClientRect().width;
+      bar.animate([{width:`${Math.min(start,cap)}px`},{width:`${end}px`}],{
+        duration:220,easing:'cubic-bezier(.2,.75,.2,1)',
+      });
+    }
+  }
 }
 
 function valueOf(id, fallback = null) {
@@ -143,7 +164,7 @@ function wireQuestions(all, valid, fixed, cities, campuses, years, beds) {
     const beds = valueOf('question-beds');
     const rows = q7(valid, beds);
     const names = winners(rows, rows[0]?.value);
-    const answer = rows.length ? `<strong>${esc(list(names))}</strong> has the lowest median for ${beds} bedrooms at <strong>${money(rows[0].value)}</strong>.` : empty;
+    const answer = rows.length ? `<strong>${esc(list(names))}</strong> ${names.length === 1 ? 'has' : 'share'} the lowest median for ${beds} bedrooms at <strong>${money(rows[0].value)}</strong>.` : empty;
     updateQuestion(7, answerWithTable(`<p>${answer}</p>`,['City','Median price','Sales'],allCityRows(rows,cities,money)),bars('Prices for the selected bedroom count','Median sale price (USD)',rows,money,{highlights:names}));
   };
   const update8 = () => {
@@ -152,7 +173,7 @@ function wireQuestions(all, valid, fixed, cities, campuses, years, beds) {
     const ready = min != null && max != null && min <= max && min >= 0;
     const rows = ready ? q8(valid, min, max) : [];
     const names = winners(rows, rows[0]?.value);
-    const answer = rows.length ? `<strong>${esc(list(names))}</strong> is quickest at <strong>${days(rows[0].value)}</strong> in the ${money(min)} to ${money(max)} range.`
+    const answer = rows.length ? `<strong>${esc(list(names))}</strong> ${names.length === 1 ? 'is quickest' : 'tie for quickest'} at <strong>${days(rows[0].value)}</strong> in the ${money(min)} to ${money(max)} range.`
       : ready ? 'No valid-price sales in this range have both dates.' : 'Enter a minimum and maximum price in ascending order.';
     updateQuestion(8, answerWithTable(`<p>${answer}</p>`,['City','Median days','Sales used'],allCityRows(rows,cities,number)),bars('Market speed for the selected prices','Median days on market',rows,number,{highlights:names}));
   };
@@ -228,7 +249,9 @@ function wireHero(fixed, all, valid) {
   featured.value = 'Champaign, IL';
   const base = ['Davis, CA','Chapel Hill, NC'];
   const fill = () => {
-    const names = [...new Set([...base,featured.value])];
+    const anchors = base.filter(name => name !== featured.value);
+    if (anchors.length < 2) anchors.push('Pittsboro, NC');
+    const names = [...anchors,featured.value];
     const comparison = names.map(name => byCity.get(name));
     const holder = el('featured-chart');
     if (!holder.querySelector('.featured-bars')) {
@@ -409,7 +432,7 @@ function wireExplore(all, valid, cities, campuses, years, beds, outline) {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(update);
   });
-  el('reset').addEventListener('click',() => {
+  el('reset-filters').addEventListener('click',() => {
     form.reset();
     update();
   });

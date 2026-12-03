@@ -73,7 +73,7 @@
             </div>
             <small>Leave both fields blank to include sales without a reported living area.</small>
           </fieldset>
-          <div class="filter-actions"><button type="button" id="reset">Reset filters</button><button type="button" id="share">Copy this view</button><span id="share-status" role="status"></span></div>
+          <div class="filter-actions"><button type="button" id="reset-filters">Reset filters</button><button type="button" id="share">Copy this view</button><span id="share-status" role="status"></span></div>
         </form>
         <div id="explore-stats" class="stats compact" aria-live="polite"></div>
         <section class="map-section" aria-labelledby="map-title">
@@ -105,7 +105,7 @@
           <p><strong>Geography and dates.</strong> A city is city plus state. A campus area is the dataset’s university. Calendar periods use the sale date. Days on market subtracts the list date from the contract date, using only records with both dates. Distance is the source’s straight-line miles to campus.</p>
           <p><strong>Missing values.</strong> Missing basement values count as Unknown. The living-area filter excludes missing areas only when a bound is active. Q6 uses positive annual taxes below 10% of the valid sale price. Q10 uses reported distances for the median and counts all sales under the selected conditions.</p>
           <p><strong>Coverage.</strong> This is a historical sample of completed sales. Differences can reflect the types of homes sold and the dates they sold. The source flags property types as unreliable, so they are not used as a filter.</p>
-          <p><strong>Source.</strong> College-town home sales dataset, version 1.0 (2026). University of Illinois-Deloitte Foundation Center for Business Emerging Technologies. Data collected March 2026. Map outlines from Natural Earth.</p>
+          <p><strong>Source.</strong> College-town home sales dataset, version 1.0 (2026). University of Illinois-Deloitte Foundation Center for Business Emerging Technologies. Data collected March 2026. Map outline from <a href="https://github.com/johan/world.geo.json">World GeoJSON</a>.</p>
           <p><a href="docs/data_description_sheet.md">Read the data description</a> · <a href="data/college_town_home_sales.csv">Download the original CSV</a></p>
         </div>
       </section>
