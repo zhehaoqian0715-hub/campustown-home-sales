@@ -201,3 +201,5 @@ tbody th { font-weight: 600; }
   .data-disclosure table th, .data-disclosure table td { padding-inline: .22rem; }
   .question-chart .line-chart text { font-size: 15px; }
 }
+/* Keep the pointer target in place while a map pin is pressed. */
+.map-pin:active { transform: translate(-50%,-50%); }
