@@ -13,6 +13,17 @@ const list = names => new Intl.ListFormat('en-US').format(names);
 const marker = (label, value) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
 const metricRow = pairs => `<dl>${pairs.map(([label, value]) => marker(label, value)).join('')}</dl>`;
 const empty = 'No sales match these settings.';
+const questionSettings = ['question-beds','question-min','question-max','question-city','question-year',
+  'question-campus','question-budget','question-minbeds'];
+function setAddress(values) {
+  const url = new URL(location.href);
+  for (const [key,value] of Object.entries(values)) {
+    if (value !== '') url.searchParams.set(key,value);
+    else url.searchParams.delete(key);
+  }
+  history.replaceState(null,'',url);
+}
+
 const numeric = (id, label, value, step = 'any') =>
   `<label for="${id}">${label}<input id="${id}" type="number" min="0" step="${step}" value="${value}"></label>`;
 const select = (id, label, values) =>
@@ -118,6 +129,15 @@ function wireQuestions(all, valid, fixed, cities, campuses, years, beds) {
   el('question-city').value = 'Champaign, IL';
   el('question-year').value = '2025';
   el('question-campus').value = 'University of Illinois Urbana-Champaign';
+  const saved = new URLSearchParams(location.search);
+  for (const id of questionSettings) {
+    if (!saved.has(id)) continue;
+    const input = el(id);
+    const initial = input.value;
+    input.value = saved.get(id);
+    if (!input.value && input.tagName === 'SELECT') input.value = initial;
+  }
+
 
   const update7 = () => {
     const beds = valueOf('question-beds');
@@ -143,7 +163,7 @@ function wireQuestions(all, valid, fixed, cities, campuses, years, beds) {
     const peak = Math.max(...counts);
     const names = counts.flatMap((count,i) => count === peak ? [monthNames[i]] : []);
     const total = counts.reduce((sum,value) => sum + value, 0);
-    const answer = peak ? `<strong>${esc(list(names))}</strong> has the highest count at <strong>${number(peak)}</strong>. Total: ${number(total)} dated sales in ${esc(city)} in ${esc(year)}.` : 'No dated sales match this city and year.';
+    const answer = peak ? `<strong>${esc(list(names))}</strong> ${names.length === 1 ? 'has' : 'share'} the highest count at <strong>${number(peak)}</strong>. Total: ${number(total)} dated sales in ${esc(city)} in ${esc(year)}.` : 'No dated sales match this city and year.';
     updateQuestion(9,answerWithTable(`<p>${answer}</p>`,['Month','Sale records'],counts.map((count,i) => [monthNames[i],number(count)])),
       line('Monthly recorded sales',counts.map((count,i) => ({label:monthNames[i].slice(0,3),value:count}))));
   };
@@ -161,14 +181,18 @@ function wireQuestions(all, valid, fixed, cities, campuses, years, beds) {
       const index = [1,2,3,5,Infinity].findIndex(bound => value < bound);
       countBins[index]++;
     }
-    updateQuestion(10,`<p>${answer}</p>`,columns('Distance distribution for qualifying sales','Miles to campus · range','Sales',
+    updateQuestion(10,`<p>${answer}</p>`,columns('Distance distribution for qualifying sales','Miles to campus · range',
+      r.count ? `Sales · ${number(r.count)} qualify · median ${miles(r.value)}` : 'Sales',
       r.distances.length ? countBins.map((value,i) => ({label:binLabels[i],value})) : []));
   };
   for (const [ids, update] of [
     [['question-beds'],update7],[['question-min','question-max'],update8],
     [['question-city','question-year'],update9],[['question-campus','question-budget','question-minbeds'],update10],
   ]) {
-    for (const id of ids) el(id).addEventListener('input',update);
+    for (const id of ids) el(id).addEventListener('input', () => {
+      update();
+      setAddress({[id]:el(id).value});
+    });
     update();
   }
 }
@@ -353,24 +377,21 @@ function wireExplore(all, valid, cities, campuses, years, beds, outline) {
   });
   const read = () => Object.fromEntries(entries.map(key => [key,form.elements.namedItem(key).value]));
   function writeUrl(settings) {
-    const url = new URL(location.href);
-    for (const [key,value] of Object.entries({...settings,compareA:cmpA.value,compareB:cmpB.value})) {
-      if (value) url.searchParams.set(key,value);
-      else url.searchParams.delete(key);
-    }
-    history.replaceState(null,'',url);
+    setAddress({...settings,compareA:cmpA.value,compareB:cmpB.value});
   }
   function update() {
     syncSliders();
     const settings = read();
-    const sales = filterExplore(valid,settings);
+    const ordered = (min,max) => min === '' || max === '' || Number(min) <= Number(max);
+    const rangesOk = ordered(settings.priceMin,settings.priceMax) && ordered(settings.areaMin,settings.areaMax);
+    const sales = rangesOk ? filterExplore(valid,settings) : [];
     const byCity = group(sales,'city');
     const sorted = summary(sales,'city');
     data = sorted.map(r => ({...r,days:median(byCity.get(r.name).map(sale => sale.days))}));
     const med = median(sales.map(r => r.price));
     el('explore-stats').innerHTML = metricRow([['Matching sales',number(sales.length)],
       ['Median sale price',money(med)],['Median days on market',days(median(sales.map(r => r.days)))]])
-      + (sales.length ? '' : `<p class="empty">${empty} Try widening the range or resetting the filters.</p>`);
+      + (sales.length ? '' : `<p class="empty">${rangesOk ? empty + ' Try widening the range or resetting the filters.' : 'A minimum is greater than its maximum. Update the range to continue.'}</p>`);
     for (const pin of el('map').querySelectorAll('[data-city]')) {
       const selected = settings.place === 'city:'+pin.dataset.city;
       pin.setAttribute('aria-pressed',String(selected));

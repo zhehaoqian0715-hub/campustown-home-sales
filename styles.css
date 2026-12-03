@@ -54,7 +54,7 @@ h2 { font-size: clamp(2.6rem, 5.1vw, 5rem); letter-spacing: -.028em; }
 h3 { font-size: clamp(1.95rem, 3vw, 3.1rem); letter-spacing: -.018em; }
 h4 { font-size: 1.7rem; }
 p { margin: 0 0 .95rem; }
-.hero { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); gap: clamp(2rem,6vw,6rem); align-items: center; padding-block: clamp(2.8rem,7.2vw,7rem); }
+.hero { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); gap: clamp(2rem,6vw,6rem); align-items: center; padding-block: clamp(2.8rem,4.5vw,5.5rem); }
 .hero-copy > p:not(.eyebrow) { max-width: 32rem; margin: 1.35rem 0 1.8rem; font-size: clamp(1rem,1.65vw,1.25rem); color: var(--muted); }
 .eyebrow { font-size: .77rem; text-transform: uppercase; letter-spacing: .15em; font-weight: 700; color: var(--accent); margin-bottom: .85rem; }
 .hero-data { background: var(--surface); padding: clamp(1.25rem,3.5vw,3rem); border-top: 2px solid var(--accent); }
@@ -70,7 +70,7 @@ p { margin: 0 0 .95rem; }
 .hero-copy > * { animation: arrive .44s cubic-bezier(.2,.7,.25,1) both; }
 .hero-copy h1 { animation-delay: .06s; }
 .hero-copy p:not(.eyebrow), .hero-copy .primary { animation-delay: .12s; }
-@keyframes arrive { from { opacity: .15; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes arrive { from { opacity: .55; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
 .stats { border-block: 1px solid var(--rule); }
 .stats dl, .compare-grid dl { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin: 0; }
 .stats dl div { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 1rem; padding: .75rem 1.3rem; border-left: 1px solid var(--rule); }
