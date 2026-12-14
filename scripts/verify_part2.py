@@ -5,6 +5,7 @@ import json
 import math
 import statistics
 import subprocess
+import sqlite3
 from datetime import date
 from pathlib import Path
 
@@ -19,6 +20,21 @@ for r in raw:
     r["days"] = ((date.fromisoformat(r["contract_date"]) - date.fromisoformat(r["list_date"])).days
                  if r["contract_date"] and r["list_date"] else None)
 valid = [r for r in raw if 10_000 <= r["price"] <= 5_000_000]
+
+# Compare every browser record with the SQLite release as well as the CSV summaries.
+packed = json.loads((ROOT / "data/part2_sales.json").read_text())
+assert len({r["listing_id"] for r in raw}) == len(raw) == len(packed["rows"])
+with sqlite3.connect((ROOT / "data/college_town_home_sales.sqlite").as_uri() + "?mode=ro", uri=True) as db:
+    source_rows = dict((row[0], list(row[1:])) for row in db.execute("""
+        SELECT listing_id, city || ', ' || state, university, sale_date, sale_price, beds,
+               living_area_sqft, miles_to_campus, has_basement, tax_annual_amount,
+               julianday(contract_date) - julianday(list_date), latitude, longitude
+        FROM home_sales
+    """))
+assert len(source_rows) == len(raw)
+for original, browser in zip(raw, packed["rows"]):
+    assert browser == source_rows[original["listing_id"]], original["listing_id"]
+print(f"{len(raw):,} listings match the original SQLite fields and date differences.")
 
 
 def groups(rows, field):
@@ -65,18 +81,24 @@ campuses = sorted(groups(raw, "university"))
 years = sorted({r["sale_date"][:4] for r in raw if r["sale_date"]})
 q8_ranges = [[10_000,5_000_000],[200_000,500_000],[400_000,400_000],[0,20_000_000],
              [875_000.25,999_000.75],[0,9_999.99],[5_000_001,20_000_000],[300_000,200_000],
-             [1_000_000,1_000_000],[10_000,10_000],[5_000_000,5_000_000]]
+             [1_000_000,1_000_000],[10_000,10_000],[5_000_000,5_000_000],
+             [400_000.01,400_001],[0,81_510_000],[10_000,25_000],[311_000,355_100]]
 settings = {
     "beds": sorted({r["bedrooms"] for r in raw} | {0, 99}),
     "ranges": q8_ranges,
     "periods": list(itertools.product(cities, years)),
-    "budgets": list(itertools.product(campuses, [9999, 400000, 750000.25, 9000000], [1,3,5,99])),
+    "budgets": list(itertools.product(campuses, [9999, 10000, 399999, 400000, 750000.25, 5000000, 9000000], [0,1,3,5,99])),
     "explore": [
         {},
         {"place":"city:Champaign, IL","year":"2025","beds":"3","priceMin":"200000","priceMax":"400000","areaMin":"1100","areaMax":"2600","basement":"unknown"},
         {"place":"campus:Purdue University","basement":"0"},
         {"place":"city:Davis, CA","areaMin":"1200","areaMax":"2200","basement":"1"},
         {"priceMax":"9999"},
+        {"basement":"unknown"},
+        {"place":"city:Ann Arbor, MI","year":"2025"},
+        {"areaMin":"0","areaMax":"15658"},
+        {"priceMin":"400000","priceMax":"400000"},
+        {"areaMin":"1500","areaMax":"1500"},
     ],
 }
 js = """
@@ -94,7 +116,7 @@ console.log(JSON.stringify({
  q9:settings.periods.map(x=>a.q9(all,...x)),
  q10:settings.budgets.map(x=>{const {count,value}=a.q10(valid,...x);return [count,value]}),
  explore:settings.explore.map(s=>{const selected=a.filterExplore(valid,{...clear,...s});
-    return [selected.length,a.median(selected.map(r=>r.price))]}),
+    return [selected.length,a.median(selected.map(r=>r.price)),a.median(selected.map(r=>r.days)),a.priceBands(selected).map(b=>b.value)]}),
 }));
 """
 run = subprocess.run(["node", "--input-type=module", "-e", js], cwd=ROOT,
@@ -140,6 +162,12 @@ for campus, sales in groups(valid, "university").items():
 check_rows(fixed["q4"], percent_change)
 check_rows(fixed["q5"], median_groups(valid, "university", "days"))
 check_rows(fixed["q6"], tax_shares)
+check_rows(fixed["p1"], {
+    name: {"count": len(sales), "missing": sum(r["days"] is None for r in sales),
+           "correct": statistics.median(numbers(sales, "days")),
+           "zero": statistics.median(r["days"] or 0 for r in sales)}
+    for name, sales in groups(valid, "place").items()
+})
 
 for beds, actual in zip(settings["beds"],data["q7"]):
     check_rows(actual,median_groups([r for r in valid if r["bedrooms"] == beds],"place","price"))
@@ -169,7 +197,12 @@ for setting, actual in zip(settings["explore"], data["explore"]):
         selected = [r for r in selected if r["living_area_sqft"] and int(setting["areaMin"]) <= int(r["living_area_sqft"]) <= int(setting["areaMax"])]
     if "basement" in setting:
         selected = [r for r in selected if r["has_basement"] == ("" if setting["basement"] == "unknown" else setting["basement"])]
-    same(actual,[len(selected),statistics.median(numbers(selected,"price")) if selected else None])
+    prices = numbers(selected, "price")
+    durations = numbers(selected, "days")
+    limits = [10000, 200000, 300000, 400000, 500000, 750000, 1000000, 5000001]
+    bins = [sum(low <= p < high for p in prices) for low, high in zip(limits, limits[1:])]
+    same(actual, [len(selected), statistics.median(prices) if prices else None,
+                  statistics.median(durations) if durations else None, bins])
 
 cases = len(settings["beds"]) + len(settings["ranges"]) + len(settings["periods"]) + len(settings["budgets"])
 print(f"Q1–Q6: all city and campus rows reconcile. Q7–Q10: {cases} scenarios reconcile. Explore: {len(settings['explore'])} scenarios reconcile.")

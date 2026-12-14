@@ -1,8 +1,9 @@
 export const esc = value => String(value).replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-export const money = value => value == null ? '—' : new Intl.NumberFormat('en-US', {
-  style: 'currency', currency: 'USD', maximumFractionDigits: 0,
-}).format(value);
+const dollars = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD', maximumFractionDigits:0});
+const precise = new Intl.NumberFormat('en-US', {style:'currency', currency:'USD', minimumFractionDigits:0, maximumFractionDigits:2});
+export const money = value => value == null ? '—' : dollars.format(value);
+export const amount = value => precise.format(value);
 export const number = value => value == null ? '—' : new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 1,
 }).format(value);
@@ -23,7 +24,7 @@ export function table(headers, rows, { sort, caption = '' } = {}) {
       : `<td data-label="${esc(headers[index])}">${esc(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
 
-export function bars(title, axis, rows, format, { highlights = [], alternate, scale } = {}) {
+export function bars(title, axis, rows, format, { highlights = [], alternate, scale, counts = false } = {}) {
   if (!rows.length) return '<p class="empty">No sales match these settings.</p>';
   const values = rows.flatMap(r => alternate ? [r.value, r[alternate.key]] : [r.value]);
   const max = scale || Math.max(...values.map(Math.abs), 1e-12);
@@ -35,9 +36,9 @@ export function bars(title, axis, rows, format, { highlights = [], alternate, sc
     return `<div class="bar-track${signed ? ' signed' : ''}"><i class="chart-bar${other ? ' alternate' : ''}" style="--start:${start}%;--size:${size}%"></i></div>`;
   };
   return `<figure class="chart"><figcaption>${esc(title)}</figcaption><p class="chart-axis">${esc(axis)}${signed ? ' · centered at zero' : ''}</p>
-    ${alternate ? `<p class="legend">${esc(alternate.first)} <span>${esc(alternate.second)}</span></p>` : ''}
+    ${alternate ? `<p class="legend"><span>${esc(alternate.first)}</span><span>${esc(alternate.second)}</span></p>` : ''}
     <ul class="bars">${rows.map(r => `<li class="${highlights.includes(r.name) ? 'highlight' : ''}">
-       <span class="bar-name">${esc(r.name)}</span><div>${bar(r.value)}${alternate ? bar(r[alternate.key], true) : ''}</div>
+       <span class="bar-name">${esc(r.name)}${counts ? `<small>${number(r.count)} ${r.count === 1 ? 'sale' : 'sales'}</small>` : ''}</span><div>${bar(r.value)}${alternate ? bar(r[alternate.key], true) : ''}</div>
        <span class="bar-value">${esc(format(r.value))}${alternate ? `<small>${esc(format(r[alternate.key]))}</small>` : ''}</span>
     </li>`).join('')}</ul></figure>`;
 }
@@ -52,17 +53,40 @@ export function columns(title, xLabel, yLabel, entries) {
 }
 
 export function line(title, entries) {
-  const max = Math.max(1, ...entries.map(r => r.value));
-  const left = 42, right = 582, top = 34, base = 190;
-  const x = i => left + i * (right - left) / (entries.length - 1);
-  const y = v => base - v * (base - top) / max;
-  return `<figure class="chart"><figcaption>${esc(title)}</figcaption><p class="chart-axis">Completed sale records</p>
-    <svg class="line-chart" viewBox="0 0 620 225" aria-hidden="true">
-      <path class="line-grid" d="M ${left} ${top} H ${right} M ${left} ${base} H ${right}"/>
-      <text x="4" y="${top + 4}">${number(max)}</text><text x="15" y="${base + 4}">0</text>
-      <polyline class="trend" points="${entries.map((r, i) => `${x(i)},${y(r.value)}`).join(' ')}"/>
-      ${entries.map((r, i) => `<circle class="${r.value === max ? 'peak' : ''}" cx="${x(i)}" cy="${y(r.value)}" r="4"><title>${esc(r.label)}: ${r.value}</title></circle>
-      <text x="${x(i)}" y="${base + 23}" text-anchor="middle">${esc(r.label)}</text>
-      <text x="${x(i)}" y="${y(r.value) - 10}" text-anchor="middle">${r.value}</text>`).join('')}
-    </svg><p class="chart-axis">Month of sale</p></figure>`;
+  const max = Math.max(...entries.map(r => r.value));
+  const x = i => (i + .5) * 100 / entries.length;
+  const y = v => 100 - v * 100 / (max || 1);
+  // HTML labels retain a readable type size when the chart narrows.
+  return `<figure class="chart"><figcaption>${esc(title)}</figcaption>
+    <p class="chart-axis">Completed sales by month</p>
+    <div class="line-chart">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <polyline class="trend" vector-effect="non-scaling-stroke"
+          points="${entries.map((r,i) => `${x(i)},${y(r.value)}`).join(' ')}"/>
+      </svg>
+      <ol>${entries.map(({label,value}) => `<li class="${max && max === value ? 'peak' : ''}">
+        <span class="month">${esc(label)}</span>
+        <span class="month-value" style="top:${y(value)}%">${number(value)}</span>
+      </li>`).join('')}</ol>
+    </div></figure>`;
+}
+
+export function slope(rows) {
+  const start = Math.min(...rows.flatMap(r => [r.raw, r.valid]));
+  const end = Math.max(...rows.flatMap(r => [r.raw, r.valid]));
+  const pos = r => 100 * (r - start + .5) / (end - start + 1);
+  const label = (r, key) => `<span class="slope-label ${key} ${r.valid > r.raw ? 'down' : ''}"
+    style="top:${pos(r[key])}%"><b>${r[key]}</b> ${esc(r.name)}</span>`;
+  return `<figure class="chart">
+    <figcaption>Mean sale price rank before and after the price rule</figcaption>
+    <p class="chart-axis">Cities that changed rank · 1 is the highest mean</p>
+    <div class="slope-head"><span>All sales</span><span>Valid prices</span></div>
+    <div class="slope" style="--ranks:${end-start+1}" aria-hidden="true">
+      <div>${rows.map(r => label(r, 'raw')).join('')}</div>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+        ${rows.map(r => `<line class="${r.valid > r.raw ? 'down' : 'up'}" x1="0" x2="100"
+          y1="${pos(r.raw)}" y2="${pos(r.valid)}" vector-effect="non-scaling-stroke"/>`).join('')}
+      </svg>
+      <div>${rows.map(r => label(r, 'valid')).join('')}</div>
+    </div></figure>`;
 }

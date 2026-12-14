@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
-  <script type="module" src="part2.mjs"></script>
+  <link rel="stylesheet" href="styles.css?v=20261214">
+  <script type="module" src="part2.mjs?v=20261214"></script>
 </head>
 <body>
   <a class="skip" href="#research">Skip to research questions</a>
@@ -25,13 +25,11 @@
   <main class="wrap">
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-copy">
-        <p class="eyebrow">College-town home sales · March 2026 collection</p>
         <h1 id="hero-title">The college-town<br>housing market.</h1>
-        <p>Compare what homes sold for, how quickly they went under contract, and what a budget buys across campus areas.</p>
+        <p>Compare prices, time to contract and property taxes across college towns. Set a budget to see how close to campus buyers found a home.</p>
         <a class="primary" href="#research">Read the analysis</a>
       </div>
       <section class="hero-data" aria-labelledby="hero-data-title">
-        <p class="eyebrow">Market comparison</p>
         <h2 id="hero-data-title">What did homes sell for?</h2>
         <label for="featured-city">Focus a city</label><select id="featured-city"></select>
         <div id="featured-chart"></div>
@@ -42,7 +40,7 @@
     <div id="content" hidden>
       <section id="research" class="chapter">
         <div class="chapter-heading">
-          <div><p class="eyebrow">Research questions</p><h2>What the sales tell us</h2></div>
+          <h2>What the sales tell us</h2>
           <p>Q1–Q6 cover the full dataset under each question’s stated rules. Q7–Q10 have their own controls.</p>
         </div>
         <nav class="question-nav" aria-label="Jump to a research question" id="question-nav"></nav>
@@ -51,8 +49,8 @@
 
       <section id="explore" class="chapter">
         <div class="chapter-heading">
-          <div><p class="eyebrow">Market explorer</p><h2>Make your own comparison</h2></div>
-          <p>Filter valid-price sales. The map, summary, and table all use your selection, and the address bar stores the filters.</p>
+          <h2>Explore sales</h2>
+          <p>Choose a place or a price range. The map, price chart and results table update together. Copy the link to share your filters.</p>
         </div>
         <form id="filters" class="filter-grid">
           <label>Campus area or city<select name="place" id="place"></select></label>
@@ -77,9 +75,15 @@
         </form>
         <div id="explore-stats" class="stats compact" aria-live="polite"></div>
         <section class="map-section" aria-labelledby="map-title">
-          <div><h3 id="map-title">Where sales were recorded</h3><p>Choose a city on the map to filter the explorer. Nearby city markers are separated for easier selection.</p></div>
-          <div class="map-frame" id="map" aria-label="Interactive map of the 18 cities"></div>
-          <p id="map-selection" class="caption"></p>
+          <h3 id="map-title">Where sales were recorded</h3>
+          <p>Choose a city to filter the results. Select it again to clear the location.</p>
+          <div class="map-report">
+            <div>
+              <div class="map-frame" id="map" role="group" aria-label="Filter recorded sales by city"></div>
+              <p id="map-selection" class="caption" role="status"></p>
+            </div>
+            <div id="filtered-prices"></div>
+          </div>
         </section>
         <section class="comparison" aria-labelledby="compare-title">
           <h3 id="compare-title">Compare two places</h3>
@@ -94,17 +98,17 @@
       </section>
 
       <section id="insights" class="chapter">
-        <div class="chapter-heading"><div><p class="eyebrow">Interpretation</p><h2>Insights</h2></div></div>
+        <div class="chapter-heading"><h2>Insights</h2></div>
         <div id="insight-copy"></div>
       </section>
 
       <section id="method" class="chapter">
-        <div class="chapter-heading"><div><p class="eyebrow">Documentation</p><h2>Data and methods</h2></div></div>
+        <div class="chapter-heading"><h2>Data and methods</h2></div>
         <div class="prose method">
           <p><strong>Price scope.</strong> Valid sale prices run from $10,000 through $5,000,000 inclusive. Q2, Q3’s unfiltered rank, and Q9 use all rows as specified. Street addresses can recur. The source’s unique listing ID identifies a sale.</p>
-          <p><strong>Geography and dates.</strong> A city is city plus state. A campus area is the dataset’s university. Calendar periods use the sale date. Days on market subtracts the list date from the contract date, using only records with both dates. Distance is the source’s straight-line miles to campus.</p>
+          <p><strong>Geography and dates.</strong> Each city includes its state. The university field defines campus areas. The map uses each city’s median latitude and longitude, with leader lines for nearby cities. Distances measure straight-line miles to a campus landmark. Months and years use the closing date. Days on market run from listing to contract and require both dates.</p>
           <p><strong>Missing values.</strong> Missing basement values count as Unknown. The living-area filter excludes missing areas only when a bound is active. Q6 uses positive annual taxes below 10% of the valid sale price. Q10 uses reported distances for the median and counts all sales under the selected conditions.</p>
-          <p><strong>Coverage.</strong> This is a historical sample of completed sales. Differences can reflect the types of homes sold and the dates they sold. The source flags property types as unreliable, so they are not used as a filter.</p>
+          <p><strong>Coverage.</strong> <span id="coverage"></span> Differences can reflect the types of homes sold and the dates they sold. The source flags property types as unreliable, so they are excluded from the filters.</p>
           <p><strong>Source.</strong> College-town home sales dataset, version 1.0 (2026). University of Illinois-Deloitte Foundation Center for Business Emerging Technologies. Data collected March 2026. Map outline from <a href="https://github.com/johan/world.geo.json">World GeoJSON</a>.</p>
           <p><a href="docs/data_description_sheet.md">Read the data description</a> · <a href="data/college_town_home_sales.csv">Download the original CSV</a></p>
         </div>

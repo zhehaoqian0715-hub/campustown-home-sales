@@ -69,7 +69,7 @@ export function fixedQuestions(all) {
   const rawCities = group(all, 'city');
   const rawByName = new Map(rawMeans.map(r => [r.name, r]));
   const scopedByName = new Map(scopedMeans.map(r => [r.name, r]));
-  const q2 = rawMeans.toSorted((a, b) => b.gap - a.gap);
+  const q2 = [...rawMeans].sort((a, b) => b.gap - a.gap);
   const largestGaps = q2.filter(city => city.gap === q2[0].gap);
   const q3 = rawMeans.map(r => ({
     name: r.name, raw: rawRank.get(r.name), valid: validRank.get(r.name),
@@ -82,7 +82,7 @@ export function fixedQuestions(all) {
     return { name, p2024, p2025, value: (p2025 - p2024) / p2024 };
   }).sort((a, b) => b.value - a.value);
   const q5 = summary(valid, 'campus', 'days');
-  const tagged = valid.filter(r => r.tax > 0 && r.tax < 0.1 * r.price);
+  const tagged = valid.filter(r => r.tax > 0 && 10 * r.tax < r.price);
   const q6 = Array.from(group(tagged, 'campus'), ([name, sales]) => {
     const taxes = sum(sales.map(r => r.tax));
     const prices = sum(sales.map(r => r.price));
@@ -122,6 +122,16 @@ export function q10(valid, campus, budget, bedrooms) {
   const matches = valid.filter(r => r.campus === campus && r.price <= budget && r.beds >= bedrooms);
   const distances = matches.map(r => r.miles).filter(Number.isFinite);
   return { count: matches.length, value: median(distances), distances };
+}
+
+// Upper cuts are exclusive. These are display bands, never additional filters.
+export function priceBands(sales) {
+  const cuts = [200000, 300000, 400000, 500000, 750000, 1000000];
+  const bins = [...cuts, Infinity].map((upper, i) => ({
+    lower: cuts[i - 1] ?? bounds.min, upper, value: 0,
+  }));
+  for (const sale of sales) bins.find(bin => sale.price < bin.upper).value++;
+  return bins;
 }
 
 export function filterExplore(rows, settings) {

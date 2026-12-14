@@ -18,3 +18,10 @@
 - **Verification:** Compare Q1–Q6 across all cities and campuses and Q7–Q10 under 280 settings against an independent Python calculation on the original CSV. Also check five explorer combinations and browser controls, including incomplete date pairs and inclusive price boundaries.
 - **Browser issue caught:** A button named `reset` shadowed the form's built-in reset method. Separately, the global press animation moved the map pin from under the pointer. Renaming the button and keeping the map pin anchored resolved these issues.
 - **Sources:** [Market Journal visual direction](README.md), [Albers Foundation](https://www.albersfoundation.org/), [Jack & Jill](https://www.jackandjill.ai/), and [Apple Design](https://github.com/emilkowalski/skills/blob/main/skills/apple-design/SKILL.md) informed design and motion. The map uses [World GeoJSON](https://github.com/johan/world.geo.json).
+
+## 2026-12-14 · Final review
+
+- **Direction.** Keep the original Market Journal design, verify the current assignment and refine the published site. The student confirmed the preference for using Codex for interactive work and independent pandas or SQL checks for the figures.
+- **Tools.** OpenAI Codex ran locally in the desktop app. The session records list GPT-6.1 Sol for Part 1, GPT-6.2 Sol for the original Part 2 build, and GPT-6.3 Astra for the final review. Impeccable supplied responsive-design guidance.
+- **Analysis.** The browser records were checked against the SQLite release. An independent CSV calculation checked Q1–Q6 and the missing-date comparison, 493 settings for Q7–Q10, and 10 explorer settings. The UIUC budget check included sales at exactly $400,000. A separate all-price count checked Ann Arbor's 2025 monthly series.
+- **Interface.** A slope chart now connects the two ranking columns in Q3. Q7 and Q8 show sample sizes beside the bars. The explorer updates a distribution of sale prices when visitors change the map selection or other filters. At phone widths, dense financial tables show each value alongside its label. Testing included theme changes, keyboard input, shareable filters, slider synchronization, sorting and narrow screens.

@@ -1,9 +1,9 @@
-import { unpack, validPrice, median, group, summary, fixedQuestions, q7, q8, q9, q10, filterExplore } from './analysis.mjs';
-import { esc, money, number, percent, table, bars, columns, line } from './charts.mjs';
+import { unpack, bounds, validPrice, median, group, summary, fixedQuestions, q7, q8, q9, q10, priceBands, filterExplore } from './analysis.mjs?v=20261214';
+import { esc, money, amount, number, percent, table, bars, columns, line, slope } from './charts.mjs?v=20261214';
 
 const el = id => document.getElementById(id);
-const days = value => value == null ? '—' : `${number(value)} days`;
-const miles = value => value == null ? '—' : `${number(value)} mi`;
+const days = value => value == null ? '—' : `${number(value)} ${value === 1 ? "day" : "days"}`;
+const miles = value => value == null ? '—' : `${value.toLocaleString("en-US",{maximumFractionDigits: 2})} mi`;
 const monthNames = 'January February March April May June July August September October November December'.split(' ');
 const options = (values, blank) => (blank ? `<option value="">${esc(blank)}</option>` : '')
   + values.map(value => `<option value="${esc(value)}">${esc(value)}</option>`).join('');
@@ -42,7 +42,7 @@ const titles = [
 function question(index, { answer = '', chart = '', controls = '' } = {}) {
   const dynamic = index > 6 ? ' · Interactive' : ' · Full dataset';
   return `<article class="question" id="q${index}">
-    <div class="question-heading"><p class="eyebrow">Q${index}${dynamic}</p>
+    <div class="question-heading"><p class="question-type">Q${index}${dynamic}</p>
     <h3>${titles[index - 1]}</h3>${controls ? `<div class="controls q-controls">${controls}</div>` : ''}
     <div class="answer" id="answer-${index}" ${controls ? 'aria-live="polite"' : ''}>${answer}</div></div>
     <div class="question-chart" id="chart-${index}">${chart}</div>
@@ -55,7 +55,7 @@ function staticQuestions(f) {
   const q2names = f.extremes.map(row => row.name);
   const outlier = f.extremes.map(r => `In ${r.name}, the high-price tail includes a recorded ${money(r.max)} sale. Applying the price rule removes ${r.excluded} of ${number(r.count)} rows (${r.removedHigh} above the ceiling), reducing the mean from ${money(r.raw.mean)} to ${money(r.valid.mean)} while the median stays at ${money(r.valid.median)}.`).join(' ');
   const movers = f.q3.filter(row => row.raw !== row.valid);
-  const q3bars = movers.map(r => ({ name: r.name, value: r.raw - r.valid }));
+  const domCount = f.q5.reduce((n,r) => n + r.count,0);
   const q4names = winners(f.q4, f.q4[0].value);
   const drops = f.q4.filter(r => r.value < 0);
   const fastest = winners(f.q5, f.q5.at(-1).value);
@@ -64,7 +64,7 @@ function staticQuestions(f) {
   const inexpensive = winners(f.q6, f.q6.at(-1).value);
   return [
     question(1, {
-      answer: answerWithTable(`<p><strong>${esc(list(q1names))}</strong> leads at <strong>${money(highest)}</strong>.</p>`,
+      answer: answerWithTable(`<p><strong>${esc(list(q1names))}</strong> leads at <strong>${money(highest)}</strong> across ${number(f.q1[0].count)} qualifying sales.</p>`,
         ['City','Median sale price','Sales'], f.q1.map(r => [r.name,money(r.value),number(r.count)])),
       chart: bars('Median sale price by city', 'Median sale price (USD)', f.q1, money, { highlights: q1names }),
     }),
@@ -77,15 +77,15 @@ function staticQuestions(f) {
     question(3, {
       answer: answerWithTable(`<p>${esc(movers.map(r => `${r.name} moves ${r.raw > r.valid ? 'up' : 'down'} ${Math.abs(r.raw-r.valid)} (${r.raw} to ${r.valid})`).join('. '))}. The other ${f.q3.length-movers.length} cities stay in place.</p>`,
         ['City','All-row mean','Valid-price mean','All-row rank','Valid-price rank'], f.q3.map(r => [r.name,money(r.rawMean),money(r.validMean),r.raw,r.valid])),
-      chart: bars('Rank changes after applying the price rule', 'Rank positions moved · positive means higher rank', q3bars, v => v > 0 ? `+${v}` : String(v), { highlights:q3bars.map(r => r.name) }),
+      chart: slope(movers),
     }),
     question(4, {
-      answer: answerWithTable(`<p><strong>${esc(list(q4names))}</strong> has the largest increase at <strong>${percent(f.q4[0].value)}</strong>. Decreases: ${esc(drops.map(r => `${r.name} (${percent(r.value)})`).join('; '))}.</p>`,
+      answer: answerWithTable(`<p><strong>${esc(list(q4names))}</strong> has the largest increase at <strong>${percent(f.q4[0].value)}</strong>, from ${money(f.q4[0].p2024)} to ${money(f.q4[0].p2025)}.</p><p>Prices fell at ${esc(list(drops.map(r => `${r.name} (${percent(r.value)})`)))}.</p>`,
         ['Campus area','2024 median','2025 median','Change'], f.q4.map(r => [r.name,money(r.p2024),money(r.p2025),percent(r.value)])),
       chart: bars('Change in median price by campus area', 'Percent change from 2024 to 2025', f.q4, percent, { highlights:[...q4names,...drops.map(r => r.name)] }),
     }),
     question(5, {
-      answer: answerWithTable(`<p><strong>${esc(list(slowest))}</strong> is slowest at <strong>${days(f.q5[0].value)}</strong>. Fastest at <strong>${days(f.q5.at(-1).value)}</strong>: ${esc(list(fastest))}.</p>`,
+      answer: answerWithTable(`<p><strong>${esc(list(slowest))}</strong> is slowest at <strong>${days(f.q5[0].value)}</strong>. ${esc(list(fastest))} share the fastest median at <strong>${days(f.q5.at(-1).value)}</strong>.</p><p>${number(domCount)} sales had both dates and a valid price.</p>`,
         ['Campus area','Median days','Sales used'], f.q5.map(r => [r.name,number(r.value),number(r.count)])),
       chart: bars('Time from listing to contract', 'Median days on market', f.q5, number, { highlights:[...fastest,...slowest] }),
     }),
@@ -146,6 +146,20 @@ function wireQuestions(all, valid, fixed, cities, campuses, years, beds) {
     question(9,{controls: select('question-city','City',cities)+select('question-year','Sale year',years)}),
     question(10,{controls: select('question-campus','Campus area',campuses)+numeric('question-budget','Maximum budget (USD)',400000)+numeric('question-minbeds','Minimum bedrooms',3,'1')}),
   ].join('');
+  const nav = el('question-nav');
+  const sections = Array.from(el('questions').children);
+  let currentLink;
+  const followQuestion = () => {
+    const edge = nav.getBoundingClientRect().bottom + 90;
+    const active = sections.find(section => section.getBoundingClientRect().bottom > edge);
+    const link = active && nav.querySelector(`a[href="#${active.id}"]`);
+    if (link === currentLink) return;
+    currentLink?.removeAttribute('aria-current');
+    link?.setAttribute('aria-current','location');
+    currentLink = link;
+  };
+  window.addEventListener('scroll', followQuestion, {passive:true});
+  requestAnimationFrame(followQuestion);
   el('question-beds').value = '3';
   el('question-city').value = 'Champaign, IL';
   el('question-year').value = '2025';
@@ -164,8 +178,8 @@ function wireQuestions(all, valid, fixed, cities, campuses, years, beds) {
     const beds = valueOf('question-beds');
     const rows = q7(valid, beds);
     const names = winners(rows, rows[0]?.value);
-    const answer = rows.length ? `<strong>${esc(list(names))}</strong> ${names.length === 1 ? 'has' : 'share'} the lowest median for ${beds} bedrooms at <strong>${money(rows[0].value)}</strong>.` : empty;
-    updateQuestion(7, answerWithTable(`<p>${answer}</p>`,['City','Median price','Sales'],allCityRows(rows,cities,money)),bars('Prices for the selected bedroom count','Median sale price (USD)',rows,money,{highlights:names}));
+    const answer = rows.length ? `<strong>${esc(list(names))}</strong> ${names.length === 1 ? 'has' : 'share'} the lowest median for ${beds}-bedroom homes at <strong>${money(rows[0].value)}</strong>.` : empty;
+    updateQuestion(7, answerWithTable(`<p>${answer}</p>`,['City','Median price','Sales'],allCityRows(rows,cities,money)),bars(`Median price for ${beds}-bedroom homes`,'Sale price (USD) · counts include only valid prices',rows,money,{highlights:names,counts:true}));
   };
   const update8 = () => {
     const min = valueOf('question-min');
@@ -173,9 +187,10 @@ function wireQuestions(all, valid, fixed, cities, campuses, years, beds) {
     const ready = min != null && max != null && min <= max && min >= 0;
     const rows = ready ? q8(valid, min, max) : [];
     const names = winners(rows, rows[0]?.value);
-    const answer = rows.length ? `<strong>${esc(list(names))}</strong> ${names.length === 1 ? 'is quickest' : 'tie for quickest'} at <strong>${days(rows[0].value)}</strong> in the ${money(min)} to ${money(max)} range.`
+    const interval = min === max ? `for sales at exactly ${amount(min)}` : `in the ${amount(min)} to ${amount(max)} range`;
+    const answer = rows.length ? `<strong>${esc(list(names))}</strong> ${names.length === 1 ? 'is quickest' : 'tie for quickest'} at <strong>${days(rows[0].value)}</strong> ${interval}.`
       : ready ? 'No valid-price sales in this range have both dates.' : 'Enter a minimum and maximum price in ascending order.';
-    updateQuestion(8, answerWithTable(`<p>${answer}</p>`,['City','Median days','Sales used'],allCityRows(rows,cities,number)),bars('Market speed for the selected prices','Median days on market',rows,number,{highlights:names}));
+    updateQuestion(8, answerWithTable(`<p>${answer}</p>`,['City','Median days','Sales used'],allCityRows(rows,cities,number)),bars('Time to contract by city','Median days · counts include only sales with both dates',rows,number,{highlights:names,counts:true}));
   };
   const update9 = () => {
     const city = el('question-city').value;
@@ -184,9 +199,9 @@ function wireQuestions(all, valid, fixed, cities, campuses, years, beds) {
     const peak = Math.max(...counts);
     const names = counts.flatMap((count,i) => count === peak ? [monthNames[i]] : []);
     const total = counts.reduce((sum,value) => sum + value, 0);
-    const answer = peak ? `<strong>${esc(list(names))}</strong> ${names.length === 1 ? 'has' : 'share'} the highest count at <strong>${number(peak)}</strong>. Total: ${number(total)} dated sales in ${esc(city)} in ${esc(year)}.` : 'No dated sales match this city and year.';
+    const answer = peak ? `<strong>${esc(list(names))}</strong> ${names.length === 1 ? 'has' : 'share'} the highest count at <strong>${number(peak)}</strong>. ${esc(city)} recorded ${number(total)} sales in ${esc(year)} across all prices.` : 'No dated sales match this city and year.';
     updateQuestion(9,answerWithTable(`<p>${answer}</p>`,['Month','Sale records'],counts.map((count,i) => [monthNames[i],number(count)])),
-      line('Monthly recorded sales',counts.map((count,i) => ({label:monthNames[i].slice(0,3),value:count}))));
+      line(`${city} · ${year}`,counts.map((count,i) => ({label:monthNames[i].slice(0,3),value:count}))));
   };
   const update10 = () => {
     const campus = el('question-campus').value;
@@ -194,8 +209,8 @@ function wireQuestions(all, valid, fixed, cities, campuses, years, beds) {
     const minBeds = valueOf('question-minbeds');
     const ready = budget != null && budget >= 0 && minBeds != null && Number.isInteger(minBeds) && minBeds >= 0;
     const r = ready ? q10(valid,campus,budget,minBeds) : {count:0,value:null,distances:[]};
-    const answer = r.count ? `<strong>${number(r.count)} sales</strong> meet the conditions in ${esc(campus)}. Their median distance is <strong>${miles(r.value)}</strong> based on ${number(r.distances.length)} reported distances.`
-      : ready ? empty : 'Enter a maximum budget and a whole minimum bedroom count.';
+    const answer = r.count ? `<strong>${number(r.count)} ${r.count === 1 ? 'sale' : 'sales'}</strong> ${r.count === 1 ? 'qualifies' : 'qualify'} near ${esc(campus)}. The median distance to campus is <strong>${miles(r.value)}</strong>.`
+      : ready ? 'No sales match these settings. The median distance is undefined.' : 'Enter a maximum budget and a whole minimum bedroom count.';
     const countBins = [0,0,0,0,0];
     const binLabels = ['<1','1–<2','2–<3','3–<5','5+'];
     for (const value of r.distances) {
@@ -218,18 +233,26 @@ function wireQuestions(all, valid, fixed, cities, campuses, years, beds) {
   }
 }
 
-function renderInsights(p1) {
+function renderInsights(p1, all, valid) {
   const examples = ['Pittsboro, NC','Champaign, IL','Lafayette, IN'].map(city => p1.find(r => r.name === city));
-  const [pittsboro,champaign,lafayette] = examples;
-  el('insight-copy').innerHTML = `<article class="insight"><div class="prose"><h3>P1. A missing listing date is never zero days</h3>
-    <p>To measure time on market, I subtracted the listing date from the contract date and kept only records with both dates, after applying the valid-price range. This matters because missing dates are uneven across cities. I compared the median from complete records with what would happen if every incomplete record were counted as zero days. This comparison tests one data-handling decision while keeping the price scope fixed.</p>
-    <p>In Pittsboro, ${pittsboro.missing} of ${pittsboro.count} valid-price records lack the date pair. The median falls from ${number(pittsboro.correct)} to ${number(pittsboro.zero)} days when missing values become zero. Champaign’s median drops from ${number(champaign.correct)} to ${number(champaign.zero)} days, and Lafayette’s from ${number(lafayette.correct)} to ${number(lafayette.zero)}. The size of the effect depends on both the missing share and the distribution of the complete records.</p>
-    <p>The complete-date median answers a narrower question: how long homes with an observed listing and contract date took to go under contract. It cannot describe the speed of homes without a recorded listing history. The count used in Q5 and Q8 makes that distinction visible so that readers can judge how much of the market each median represents.</p></div>
-    ${table(['City','Missing date pair','Median, complete dates','Median, blanks as zero'], examples.map(r => [r.name,`${number(r.missing)} / ${number(r.count)}`,days(r.correct),days(r.zero)]))}</article>
+  const [pittsboro,champaign] = examples;
+  const complete = valid.filter(row => row.days !== null);
+  const sameDay = complete.filter(row => row.days === 0).length;
+  const fullMedian = median(complete.map(row => row.days));
+  const imputed = median(valid.map(row => row.days ?? 0));
+  const annArbor = rows => q9(rows, 'Ann Arbor, MI', '2025').reduce((n,value) => n+value,0);
+  const rawCount = annArbor(all);
+  const scopedCount = annArbor(valid);
+  el('insight-copy').innerHTML = `<article class="insight"><div class="prose"><h3>P1. How missing dates can make a slow market look fast</h3>
+    <p>Did homes in Pittsboro and Champaign really go under contract at the same speed? Both cities would show a median of ${number(pittsboro.zero)} days if I counted a missing date as a same-day contract. With complete dates, the two medians are ${number(pittsboro.correct)} and ${number(champaign.correct)} days. The choice of how to handle blanks changes the comparison a buyer would make.</p>
+    <p>I kept the same price limits in both calculations. For Q5 and Q8, I subtracted the listing date from the contract date only when I had both. Of ${number(valid.length)} qualifying sales, ${number(complete.length)} had both dates. I kept the ${number(sameDay)} genuine same-day contracts. Giving the ${number(valid.length-complete.length)} incomplete records the same value would pull the overall median from ${number(fullMedian)} days down to ${number(imputed)}.</p>
+    <p>In Pittsboro, only ${number(pittsboro.count-pittsboro.missing)} of ${number(pittsboro.count)} sales have both dates. A builder can sell a home without a public listing, so those missing dates can reflect how the sale happened. I would use the ${number(pittsboro.correct)}-day figure to plan for a listed home and check the sample size before applying it to a new development.</p></div>
+    ${table(['City','Missing date pair','Complete dates','Blanks as zero'], examples.map(r => [r.name,`${number(r.missing)} / ${number(r.count)}`,days(r.correct),days(r.zero)]),{caption:'Median time from listing to contract under two treatments of missing dates'})}</article>
     <article class="insight prose"><h3>P2. Working with a coding agent</h3>
-    <p>In my coursework, I used pandas and SQLite notebooks to build analyses step by step. A notebook makes it easy to inspect a filtered table, count its rows, check its missing values, and trace a result back to the query that produced it. That matters for this project because several questions use similar-looking inputs with different rules.</p>
-    <p>For Campus Comps, I asked Codex to extend an existing repository and match a selected visual concept while implementing the Canvas questions. One concrete example is Q8: changing either endpoint must recompute each city’s median from the eligible rows, update the answer, and keep records with incomplete dates out of the denominator. The agent could wire those pieces into one screen and exercise the controls in a browser. A notebook would have been quicker for inspecting a few boundary records, but would not by itself validate what happened when a visitor typed a new budget or reopened a shared view.</p>
-    <p>My preferred workflow for this kind of assignment is to use a coding agent for implementation and a notebook or independent script for numeric checks. Q9 is a good example: a monthly series can look right even when it silently drops sales outside the usual price range. I want a separate count against the source before trusting the chart. That division makes it easier to review changes and explain how each answer was calculated.</p></article>`;
+    <p>The easiest number to get wrong was one I could check with a short SQL query. How many homes sold in Ann Arbor in 2025? Q9 counts ${number(rawCount)} sales. Reusing the price filter from Q8 gives ${number(scopedCount)}. The two lines look almost identical on a monthly chart, yet one leaves out ${number(rawCount-scopedCount)} recorded sales.</p>
+    <p>In a Jupyter notebook I can put those two counts in adjacent cells and inspect the rows that explain the difference. For this site I asked Codex to check the numbers against the original CSV. A separate Python script counted each month for every city and year and compared those counts with the JavaScript results. That made it possible to repeat the check after a design change.</p>
+    <p>I preferred working with Codex for the interactive part. I could choose the layout and ask for a price range that updates the chart, the answer and the shared link together. Testing exposed a problem that a notebook would have missed. A button named “reset” prevented the form from resetting. Renaming it fixed the interaction without changing a single calculation.</p>
+    <p>For the first pass on a question like Q9, I still prefer SQL or pandas. Once I know which records belong in the answer, I want the agent to build the interface and run the checks again.</p></article>`;
 }
 
 function placesOptions(cities,campuses,blank) {
@@ -246,7 +269,8 @@ function wireHero(fixed, all, valid) {
   const featured = el('featured-city');
   const byCity = new Map(fixed.q1.map(r => [r.name,r]));
   featured.innerHTML = options([...byCity.keys()].sort());
-  featured.value = 'Champaign, IL';
+  const focus = new URLSearchParams(location.search).get('focus');
+  featured.value = byCity.has(focus) ? focus : 'Champaign, IL';
   const base = ['Davis, CA','Chapel Hill, NC'];
   const fill = () => {
     const anchors = base.filter(name => name !== featured.value);
@@ -270,7 +294,10 @@ function wireHero(fixed, all, valid) {
       bar.querySelector('i').style.setProperty('--scale', row.value / fixed.q1[0].value);
     });
   };
-  featured.addEventListener('change',fill);
+  featured.addEventListener('change',() => {
+    fill();
+    setAddress({focus:featured.value});
+  });
   fill();
 }
 
@@ -284,24 +311,41 @@ function makeMap(all, outline, place) {
     }).join(' ')} Z"/>`).join('');
   const points = [...group(all,'city')].sort(([a],[b]) => a.localeCompare(b)).map(([name,sales]) => {
     const [x,y] = project(median(sales.map(r => r.lon)),median(sales.map(r => r.lat)));
-    return { name,x,y, px:x,py:y };
+    return { name,x,y };
   });
-  // Separate labels for close city pairs using a repeatable, bounded collision layout.
-  for (let i=0;i<points.length;i++) {
-    const point = points[i];
-    let ring = 0;
-    while (points.slice(0,i).some(other => Math.hypot(point.px-other.px,point.py-other.py) < 38)) {
-      ring++;
-      const angle = ring * 2.4;
-      const radius = 15 + 9 * ring;
-      point.px = point.x + Math.cos(angle)*radius;
-      point.py = point.y + Math.sin(angle)*radius;
-    }
-  }
-  el('map').innerHTML = `<svg viewBox="0 0 850 405" preserveAspectRatio="none" class="map-base" aria-hidden="true">
+  const frame = el('map');
+  frame.innerHTML = `<svg viewBox="0 0 850 405" preserveAspectRatio="none" class="map-base" aria-hidden="true">
     <g class="map-land">${svg}</g>
-    <g class="map-leaders">${points.map(p => `<line x1="${p.x}" x2="${p.px}" y1="${p.y}" y2="${p.py}"/>`).join('')}</g>
-    </svg>${points.map(p => `<button type="button" class="map-pin" title="${esc(p.name)}" aria-label="Filter to ${esc(p.name)}" data-city="${esc(p.name)}" aria-pressed="false" style="left:${p.px/8.5}%;top:${p.py/4.05}%"></button>`).join('')}`;
+    <g class="map-leaders">${points.map(p => `<line x1="${p.x}" x2="${p.x}" y1="${p.y}" y2="${p.y}"/><circle cx="${p.x}" cy="${p.y}" r="3"/>`).join('')}</g>
+    </svg>${points.map(p => `<button type="button" class="map-pin" aria-label="Filter to ${esc(p.name)}" data-city="${esc(p.name)}" aria-pressed="false"></button>`).join('')}`;
+  const pins = [...frame.querySelectorAll('button')];
+  const leaders = [...frame.querySelectorAll('line')];
+  // Keep the measured city anchor fixed. Displace only the clickable end of a leader.
+  function layout() {
+    const {clientWidth:w,clientHeight:h} = frame;
+    if (!w || !h) return;
+    const size = Math.max(24,Math.min(44,Math.floor(w / 19)));
+    frame.style.setProperty('--pin-size',size+'px');
+    const margin = size / 2 + 1;
+    const used = [];
+    points.forEach(({x,y},i) => {
+      const cx = x*w/850, cy = y*h/405;
+      let px = cx, py = cy;
+      for (let k = 0; k < 1500; k++) {
+        const radius = 4 * Math.sqrt(k);
+        px = Math.max(margin,Math.min(w-margin,cx + radius*Math.cos(2.4*k)));
+        py = Math.max(margin,Math.min(h-margin,cy + radius*Math.sin(2.4*k)));
+        if (!used.some(p => Math.hypot(px-p.x,py-p.y) < size + 1)) break;
+      }
+      used.push({x:px, y:py});
+      pins[i].style.left = px+'px';
+      pins[i].style.top = py+'px';
+      pins[i].style.setProperty('--shift', (Math.max(96,Math.min(w-96,px))-px)+'px');
+      leaders[i].setAttribute('x2',px*850/w);
+      leaders[i].setAttribute('y2',py*405/h);
+    });
+  }
+  new ResizeObserver(layout).observe(frame);
   el('map').addEventListener('click',event => {
     const pin = event.target.closest('[data-city]');
     if (!pin) return;
@@ -318,7 +362,7 @@ function wireExplore(all, valid, cities, campuses, years, beds, outline) {
   place.innerHTML = placesOptions(cities,campuses,true);
   el('year').innerHTML = options(years,'All years');
   el('beds').innerHTML = options(beds,'Any bedrooms');
-  const ceiling = Math.max(...all.map(r => r.area));
+  const ceiling = Math.max(...valid.map(r => r.area));
   const low = el('areaLow');
   const high = el('areaHigh');
   for (const slider of [low,high]) slider.max = ceiling;
@@ -330,8 +374,10 @@ function wireExplore(all, valid, cities, campuses, years, beds, outline) {
     if (params.has(key)) field.value = params.get(key);
   }
   function syncSliders() {
+    // Keep large typed bounds in sync without stretching both sliders to out-of-scope listings.
+    low.max = high.max = Math.max(ceiling, Math.ceil(Number(minField.value)), Math.ceil(Number(maxField.value)));
     low.value = minField.value || 0;
-    high.value = maxField.value || ceiling;
+    high.value = maxField.value || high.max;
     low.setAttribute('aria-valuetext',number(Number(low.value))+' square feet');
     high.setAttribute('aria-valuetext',number(Number(high.value))+' square feet');
   }
@@ -379,7 +425,7 @@ function wireExplore(all, valid, cities, campuses, years, beds, outline) {
     });
     el('explore-table').innerHTML = table(headings,data.map(r => [r.name,number(r.count),money(r.value),r.days == null ? '—' : number(r.days)]),{sort});
     el('download').disabled = !data.length;
-    if (restoreFocus) el('explore-table').querySelector(`[data-sort="${sort.index}"]`)?.focus();
+    if (restoreFocus) el('explore-table').querySelector(`[data-sort="${sort.index}"]`)?.focus({preventScroll:true});
   }
   el('explore-table').addEventListener('click',event => {
     const button = event.target.closest('[data-sort]');
@@ -400,28 +446,41 @@ function wireExplore(all, valid, cities, campuses, years, beds, outline) {
   });
   const read = () => Object.fromEntries(entries.map(key => [key,form.elements.namedItem(key).value]));
   function writeUrl(settings) {
-    setAddress({...settings,compareA:cmpA.value,compareB:cmpB.value});
+    setAddress({...settings,compareA:cmpA.value === 'city:Champaign, IL' ? '' : cmpA.value,
+      compareB:cmpB.value === 'city:Urbana, IL' ? '' : cmpB.value});
   }
   function update() {
+    el('share-status').textContent = '';
     syncSliders();
     const settings = read();
     const ordered = (min,max) => min === '' || max === '' || Number(min) <= Number(max);
     const rangesOk = ordered(settings.priceMin,settings.priceMax) && ordered(settings.areaMin,settings.areaMax);
-    const sales = rangesOk ? filterExplore(valid,settings) : [];
+    const validBounds = [minField,maxField,form.elements.priceMin,form.elements.priceMax].every(field => field.validity.valid);
+    const sales = rangesOk && validBounds ? filterExplore(valid,settings) : [];
     const byCity = group(sales,'city');
     const sorted = summary(sales,'city');
     data = sorted.map(r => ({...r,days:median(byCity.get(r.name).map(sale => sale.days))}));
     const med = median(sales.map(r => r.price));
     el('explore-stats').innerHTML = metricRow([['Matching sales',number(sales.length)],
       ['Median sale price',money(med)],['Median days on market',days(median(sales.map(r => r.days)))]])
-      + (sales.length ? '' : `<p class="empty">${rangesOk ? empty + ' Try widening the range or resetting the filters.' : 'A minimum is greater than its maximum. Update the range to continue.'}</p>`);
+      + (sales.length ? '' : `<p class="empty">${!validBounds ? 'Use nonnegative prices and whole square feet.' : rangesOk ? empty + ' Try widening the range or resetting the filters.' : 'A minimum is greater than its maximum. Update the range to continue.'}</p>`);
     for (const pin of el('map').querySelectorAll('[data-city]')) {
       const selected = settings.place === 'city:'+pin.dataset.city;
       pin.setAttribute('aria-pressed',String(selected));
       pin.classList.toggle('quiet',!byCity.has(pin.dataset.city));
     }
-    el('map-selection').textContent = (settings.place ? settings.place.split(':')[1] : 'All locations')
-      + ' · Map points use the median coordinates of each city’s sales.';
+    const selectedPlace = settings.place ? settings.place.split(':')[1] : 'All locations';
+    el('map-selection').textContent = `${selectedPlace} · ${number(sales.length)} matching ${sales.length === 1 ? 'sale' : 'sales'}`;
+    const cut = value => value === 1000000 ? '$1m' : `$${value/1000}k`;
+    const bands = priceBands(sales).map(({lower, upper, value}) => ({
+      name: lower === bounds.min ? `Under ${cut(upper)}` : upper === Infinity ? '$1m and up'
+        : `${cut(lower)} – <${cut(upper)}`, value
+    }));
+    const top = Math.max(...bands.map(r => r.value));
+    el('filtered-prices').innerHTML = sales.length
+      ? bars(`Sale prices in ${settings.place ? selectedPlace : 'all locations'}`,
+          'Matching sales by price band (USD)', bands, number, { highlights:winners(bands,top) })
+      : '<p class="empty">No sales to chart. Try a different location or widen the filters.</p>';
     updateTable(false);
     writeUrl(settings);
   }
@@ -438,6 +497,7 @@ function wireExplore(all, valid, cities, campuses, years, beds, outline) {
   });
   for (const input of [cmpA,cmpB]) input.addEventListener('change',() => { compare(); writeUrl(read()); });
   el('share').addEventListener('click',async () => {
+    writeUrl(read());
     const url = new URL(location.href);
     url.hash = 'explore';
     try {
@@ -478,6 +538,10 @@ async function load() {
   const [packed,outline] = await Promise.all([readJson('./data/part2_sales.json'),readJson('./assets/us-outline.geojson').catch(() => null)]);
   const all = unpack(packed);
   const valid = all.filter(validPrice);
+  const dateField = packed.fields.indexOf('sale_date');
+  const months = packed.rows.map(row => row[dateField]).filter(Boolean).sort();
+  const period = value => new Date(value+'T12:00:00Z').toLocaleString('en-US',{month:'short',year:'numeric',timeZone:'UTC'});
+  el('coverage').textContent = `The dataset includes ${number(all.length)} sales. ${number(valid.length)} fall within the price limits. Closing dates run from ${period(months[0])} through ${period(months.at(-1))}. The first and last years are partial, and ${number(all.length-months.length)} sales lack a closing date.`;
   const fixed = fixedQuestions(all);
   const labels = key => [...new Set(all.map(r => r[key]))].filter(value => value != null);
   const cities = labels('city').sort();
@@ -487,7 +551,7 @@ async function load() {
   wireHero(fixed,all,valid);
   wireQuestions(all,valid,fixed,cities,campuses,years,beds);
   wireExplore(all,valid,cities,campuses,years,beds,outline);
-  renderInsights(fixed.p1);
+  renderInsights(fixed.p1, all, valid);
   el('content').hidden = false;
   el('loading').hidden = true;
   if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
